@@ -44,12 +44,26 @@ def test_report_matches_mesh():
 
 
 def test_validation_errors():
-    with pytest.raises(ValueError):
-        GaussianSplats(np.zeros((2, 3)), np.ones((2, 3)), np.ones((2, 4)), np.ones(2))
+    good_positions = np.zeros((2, 3))
+    good_scales = np.ones((2, 3))
+    good_rotations = np.tile([1.0, 0.0, 0.0, 0.0], (2, 1))
+    good_opacities = np.ones(2)
+    with pytest.raises(ValueError):                      # zero quaternions
+        GaussianSplats(good_positions, good_scales, np.zeros((2, 4)), good_opacities)
+    with pytest.raises(ValueError):                      # non-positive scales
+        GaussianSplats(good_positions, -good_scales, good_rotations, good_opacities)
+    with pytest.raises(ValueError):                      # wrong shape
+        GaussianSplats(good_positions, np.ones((3, 3)), good_rotations, good_opacities)
     with pytest.raises(ValueError):
         ExtractConfig(level=0.0)
     with pytest.raises(ValueError):
         Mesh(np.zeros((3, 3)), np.array([[0, 1, 5]]))
+
+
+def test_unnormalised_quaternions_are_normalised():
+    splats = GaussianSplats(np.zeros((1, 3)), np.ones((1, 3)),
+                            np.array([[2.0, 0.0, 0.0, 0.0]]), np.ones(1))
+    assert np.allclose(np.linalg.norm(splats.rotations, axis=1), 1.0)
 
 
 def test_npz_roundtrip(tmp_path):
