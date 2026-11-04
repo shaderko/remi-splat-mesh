@@ -14,6 +14,11 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=7"]
 
+[project.urls]
+Homepage = "https://github.com/shaderko/remi-splat-mesh"
+Repository = "https://github.com/shaderko/remi-splat-mesh"
+Issues = "https://github.com/shaderko/remi-splat-mesh/issues"
+
 [project.scripts]
 splat-mesh = "splatmesh.cli:main"
 
