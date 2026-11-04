@@ -1,0 +1,74 @@
+import numpy as np
+import pytest
+
+from splatmesh import ExtractConfig, GaussianSplats, Mesh, extract_mesh
+from splatmesh.io import load_splats, save_mesh_ply
+from splatmesh.topology import topology
+
+
+def sphere_splats(count: int = 4000, radius: float = 0.35, sigma: float = 0.012,
+                  seed: int = 0) -> GaussianSplats:
+    rng = np.random.default_rng(seed)
+    direction = rng.normal(size=(count, 3))
+    direction /= np.linalg.norm(direction, axis=1, keepdims=True)
+    positions = direction * radius
+    quaternions = rng.normal(size=(count, 4))
+    quaternions /= np.linalg.norm(quaternions, axis=1, keepdims=True)
+    scales = np.full((count, 3), sigma)
+    opacities = np.ones(count)
+    return GaussianSplats(positions, scales, quaternions, opacities)
+
+
+def test_sphere_is_closed_and_manifold():
+    splats = sphere_splats()
+    result = extract_mesh(splats, ExtractConfig(resolution=96, level=0.3,
+                                                size_normalize=False,
+                                                min_component_faces=50,
+                                                taubin_iterations=4))
+    stats = topology(result.mesh)
+    assert stats["components"] == 1, stats
+    assert stats["boundary_edges"] == 0, stats
+    assert stats["nonmanifold_edges"] == 0, stats
+    radius = np.linalg.norm(result.mesh.vertices, axis=1)
+    assert abs(float(radius.mean()) - 0.35) < 0.02
+
+
+def test_report_matches_mesh():
+    result = extract_mesh(sphere_splats(1500), ExtractConfig(resolution=64, level=0.3,
+                                                            size_normalize=False,
+                                                            min_component_faces=20))
+    assert result.report.triangles == len(result.mesh.faces)
+    assert result.report.components == topology(result.mesh)["components"]
+    payload = result.report.as_dict()
+    assert payload["resolution"] == 64
+
+
+def test_validation_errors():
+    with pytest.raises(ValueError):
+        GaussianSplats(np.zeros((2, 3)), np.ones((2, 3)), np.ones((2, 4)), np.ones(2))
+    with pytest.raises(ValueError):
+        ExtractConfig(level=0.0)
+    with pytest.raises(ValueError):
+        Mesh(np.zeros((3, 3)), np.array([[0, 1, 5]]))
+
+
+def test_npz_roundtrip(tmp_path):
+    splats = sphere_splats(200)
+    path = tmp_path / "splats.npz"
+    np.savez(path, positions=splats.positions, scales=splats.scales,
+             rotations=splats.rotations, opacities=splats.opacities)
+    loaded = load_splats(path)
+    assert len(loaded) == len(splats)
+    assert np.allclose(loaded.positions, splats.positions)
+
+
+def test_ply_header(tmp_path):
+    result = extract_mesh(sphere_splats(1500), ExtractConfig(resolution=64, level=0.3,
+                                                            size_normalize=False,
+                                                            min_component_faces=20))
+    path = tmp_path / "mesh.ply"
+    save_mesh_ply(result.mesh, path)
+    head = path.read_bytes()[:400].decode("ascii", errors="replace")
+    assert head.startswith("ply")
+    assert "end_header" in head
+    assert path.stat().st_size > 1000
