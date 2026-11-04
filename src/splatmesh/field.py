@@ -46,26 +46,51 @@ def build_opacity_field(splats: GaussianSplats,
         reference = float(np.median(tangential))
         opacities = opacities * (reference / np.maximum(tangential, 1e-12))
 
-    minimum_voxel = float(voxel.min())
-    report_every = max(len(positions) // 20, 1)
-    for index in range(len(positions)):
-        radius = min(config.max_radius,
-                     max(1, int(np.ceil(config.support_sigma
-                                        * float(scales[index].max()) / minimum_voxel))))
-        axis = np.arange(-radius, radius + 1, dtype=np.int64)
-        offsets = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"),
-                           axis=-1).reshape(-1, 3)
-        base = np.floor((positions[index] - low) / voxel).astype(np.int64)
-        cells = np.clip(base[None, :] + offsets, 0, resolution - 1)
-        centres = low + (cells + 0.5) * voxel
-        local = (centres - positions[index]) @ rotations[index] / scales[index]
-        mahalanobis = np.sum(local * local, axis=1)
-        contribution = opacities[index] * np.exp(-0.5 * mahalanobis)
-        keep = contribution > config.density_cutoff
-        if keep.any():
-            field[cells[keep, 0], cells[keep, 1], cells[keep, 2]] += contribution[keep]
-        if progress is not None and (index + 1) % report_every == 0:
-            progress((index + 1) / len(positions))
+    flat_field = field.reshape(-1)
+    size = resolution
+
+    # Per-axis extent of each splat's support ellipsoid: the cube-of-largest-axis
+    # rule touched far more voxels than the Gaussian can influence.
+    variance = np.einsum("nij,nj,nij->ni", rotations, scales ** 2, rotations)
+    radius = np.ceil(config.support_sigma * np.sqrt(np.maximum(variance, 0.0)) / voxel)
+    radius = np.clip(radius, 1, config.max_radius).astype(np.int64)
+
+    total = len(positions)
+    done = 0
+    keys, group = np.unique(radius, axis=0, return_inverse=True)
+    for index, key in enumerate(keys):
+        members = np.flatnonzero(group == index)
+        rx, ry, rz = (int(v) for v in key)
+        offset = np.stack(np.meshgrid(np.arange(-rx, rx + 1, dtype=np.int64),
+                                      np.arange(-ry, ry + 1, dtype=np.int64),
+                                      np.arange(-rz, rz + 1, dtype=np.int64),
+                                      indexing="ij"), axis=-1).reshape(-1, 3)
+        width = len(offset)
+        batch_size = max(1, min(len(members), 500_000 // width))
+        for first in range(0, len(members), batch_size):
+            batch = members[first:first + batch_size]
+            cells = np.floor((positions[batch] - low) / voxel).astype(np.int64)[:, None, :]
+            cells = cells + offset[None]
+            np.clip(cells, 0, size - 1, out=cells)
+            centres = low + (cells + 0.5) * voxel
+            delta = centres - positions[batch][:, None, :]
+            local = np.einsum("bmi,bij->bmj", delta, rotations[batch])
+            local /= scales[batch][:, None, :]
+            mahalanobis = np.einsum("bmj,bmj->bm", local, local)
+            contribution = opacities[batch][:, None] * np.exp(-0.5 * mahalanobis)
+            flat = (cells[..., 0] * size + cells[..., 1]) * size + cells[..., 2]
+            keep = contribution > config.density_cutoff
+            index_values = flat[keep]
+            values = contribution[keep]
+            if len(values):
+                order = np.argsort(index_values, kind="stable")
+                index_values = index_values[order]
+                values = values[order]
+                starts = np.flatnonzero(np.r_[True, index_values[1:] != index_values[:-1]])
+                flat_field[index_values[starts]] += np.add.reduceat(values, starts)
+            done += len(batch)
+            if progress is not None:
+                progress(done / total)
     if progress is not None:
         progress(1.0)
     return field, low, voxel
