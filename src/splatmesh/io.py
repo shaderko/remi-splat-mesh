@@ -49,10 +49,13 @@ def save_mesh_ply(mesh: Mesh, path: str | Path) -> None:
         "property list uchar int vertex_indices\n"
         "end_header\n"
     )
+    # Each face is one uchar count followed by three int32 indices (13 bytes).
+    # Writing the count as int32 misaligns every record and Blender rejects it.
+    face_dtype = np.dtype([("count", "u1"), ("indices", "<i4", (3,))])
+    packed = np.empty(len(faces), dtype=face_dtype)
+    packed["count"] = 3
+    packed["indices"] = faces
     with path.open("wb") as stream:
         stream.write(header.encode("ascii"))
         stream.write(vertices.astype("<f4").tobytes())
-        packed = np.empty((len(faces), 4), dtype=np.int32)
-        packed[:, 0] = 3
-        packed[:, 1:] = faces
-        stream.write(packed.astype("<i4").tobytes())
+        stream.write(packed.tobytes())

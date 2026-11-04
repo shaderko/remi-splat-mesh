@@ -86,3 +86,33 @@ def test_ply_header(tmp_path):
     assert head.startswith("ply")
     assert "end_header" in head
     assert path.stat().st_size > 1000
+
+def read_ply(path):
+    """Minimal binary PLY reader used to validate what we write."""
+    import re
+    data = path.read_bytes()
+    marker = data.index(b"end_header\n") + len(b"end_header\n")
+    header = data[:marker].decode("ascii")
+    nv = int(re.search(r"element vertex (\d+)", header).group(1))
+    nf = int(re.search(r"element face (\d+)", header).group(1))
+    vertices = np.frombuffer(data[marker:marker + nv * 12], dtype="<f4").reshape(nv, 3)
+    records = np.frombuffer(data[marker + nv * 12:],
+                            dtype=np.dtype([("count", "u1"), ("indices", "<i4", (3,))]))
+    assert len(records) == nf, (len(records), nf)
+    assert (records["count"] == 3).all(), "face count byte must be 3"
+    return vertices, records["indices"].astype(np.int64)
+
+
+def test_ply_roundtrip_parses():
+    result = extract_mesh(sphere_splats(1500), ExtractConfig(resolution=64, level=0.3,
+                                                            size_normalize=False,
+                                                            min_component_faces=20))
+    path = tmp_path = __import__("tempfile").mkdtemp()
+    from pathlib import Path
+    target = Path(tmp_path) / "mesh.ply"
+    save_mesh_ply(result.mesh, target)
+    vertices, faces = read_ply(target)
+    assert len(vertices) == len(result.mesh.vertices)
+    assert len(faces) == len(result.mesh.faces)
+    assert faces.max() < len(vertices)
+    assert np.allclose(vertices, result.mesh.vertices.astype(np.float32), atol=1e-6)
