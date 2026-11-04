@@ -1,6 +1,6 @@
 [project]
 name = "remi-splat-mesh"
-version = "0.1.2"
+version = "0.1.3"
 description = "Convert 3D Gaussian splats to a triangle mesh by extracting the iso-surface of the accumulated opacity field."
 readme = "README.md"
 requires-python = ">=3.10"

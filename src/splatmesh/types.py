@@ -87,6 +87,7 @@ class ExtractConfig:
     padding: float = 0.05
     bounds: tuple[np.ndarray, np.ndarray] | None = None
     dtype: np.dtype = np.float32
+    device: str = "auto"          # "auto" | "cpu" | "cuda"
 
     def __post_init__(self) -> None:
         if self.resolution < 16:

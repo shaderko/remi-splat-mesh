@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Callable
 
 from .field import build_opacity_field
+from .field_gpu import available as gpu_available, build_opacity_field_gpu
 from .io import load_splats, save_mesh_ply
 from .meshing import clean_mesh, extract_isosurface
 from .topology import topology
@@ -23,7 +24,13 @@ def extract_mesh(splats: GaussianSplats, config: ExtractConfig | None = None,
     if len(splats) == 0:
         raise ValueError("cannot extract from an empty splat set")
 
-    field, low, voxel = build_opacity_field(splats, config, progress=progress)
+    device = config.device.lower()
+    if device == "auto":
+        device = "cuda" if gpu_available() else "cpu"
+    if device == "cuda":
+        field, low, voxel = build_opacity_field_gpu(splats, config, progress=progress)
+    else:
+        field, low, voxel = build_opacity_field(splats, config, progress=progress)
     raw = extract_isosurface(field, config.level, voxel, low)
     del field
     cleaned, components_seen = clean_mesh(raw, config.min_component_faces,
