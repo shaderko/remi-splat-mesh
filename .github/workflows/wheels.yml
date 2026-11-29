@@ -13,7 +13,7 @@ jobs:
         include:
           - os: ubuntu-22.04
             artifact: linux-x86_64
-          - os: macos-14
+          - os: macos-latest
             artifact: macos-arm64
           - os: windows-latest
             artifact: windows-x64
@@ -30,9 +30,7 @@ jobs:
       - run: python -m build --wheel
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y patchelf
-          python -m pip install auditwheel
+          python -m pip install auditwheel patchelf
           mkdir -p wheelhouse
           auditwheel repair dist/*.whl -w wheelhouse
           cp wheelhouse/*.whl dist/
