@@ -1,0 +1,2 @@
+# The native library verifies the exact SHA-256 of this source at runtime.
+src/splatmesh/adaptive/adaptive.cpp text eol=lf

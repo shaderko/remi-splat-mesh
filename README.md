@@ -10,10 +10,18 @@ mesh, no rendered images, no learned model — the splats are the only input.
 ## Install
 
 ```bash
-pip install -e .
+pip install remi-splat-mesh==0.2.0
 ```
 
-Python 3.10+. Depends on numpy, scipy and scikit-image.
+Platform wheels include the adaptive native library. For a source checkout:
+
+```bash
+pip install -e ".[test]"
+python src/splatmesh/adaptive/build_native.py
+```
+
+Python 3.10+. Depends on numpy, scipy and scikit-image. Source builds need
+CMake and a C++17 compiler.
 
 ## Library
 
@@ -38,11 +46,43 @@ mesh = result.mesh          # mesh.vertices, mesh.faces
 `extract_mesh` is a pure function: it takes arrays, returns arrays, touches no
 files and holds no state.
 
+### Adaptive native engine
+
+The adaptive engine uses the native sparse two-level mesher. It is the engine
+used by Remi Cloud and the Blender add-on:
+
+```python
+from splatmesh.adaptive import AdaptiveConfig, ThresholdConfig, reconstruct
+
+mesh, metrics, _ = reconstruct(
+    splats,
+    AdaptiveConfig(resolution=512, min_component_faces=500, taubin_iterations=6),
+    ThresholdConfig(level=0.05),
+)
+```
+
+The platform wheel contains the compiled library. The Python package verifies
+the native ABI and the SHA-256 of `adaptive.cpp` before loading it.
+
 ## Command line
 
 ```bash
 splat-mesh splats.npz -o mesh.ply --resolution 512 --level 0.05 --json
+splat-mesh-adaptive splats.npz --output mesh.ply --resolution 512
 ```
+
+## Building the native library
+
+Wheels built by the release workflow include the native library. For a source
+checkout:
+
+```bash
+python src/splatmesh/adaptive/build_native.py
+python -m pytest
+```
+
+The build uses CMake and a C++17 compiler. It is never run during a Cloud job or
+inside Blender; install a platform wheel instead.
 
 ## Input format
 

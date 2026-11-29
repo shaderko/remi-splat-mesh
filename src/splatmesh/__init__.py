@@ -4,6 +4,8 @@ from .io import load_splats, save_mesh_ply
 from .types import (ExtractConfig, ExtractReport, ExtractResult, GaussianSplats,
                     Mesh)
 
+from .adaptive import AdaptiveConfig, ThresholdConfig, reconstruct
+
 __all__ = [
     "extract_mesh",
     "extract_mesh_file",
@@ -14,5 +16,8 @@ __all__ = [
     "ExtractResult",
     "GaussianSplats",
     "Mesh",
+    "AdaptiveConfig",
+    "ThresholdConfig",
+    "reconstruct",
 ]
-__version__ = "0.1.3"
+__version__ = "0.2.0"

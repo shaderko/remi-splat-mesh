@@ -4,3 +4,6 @@ build/
 dist/
 .pytest_cache/
 *.ply
+
+# Built locally by src/splatmesh/adaptive/build_native.py; wheels contain it.
+src/splatmesh/adaptive/_native/
