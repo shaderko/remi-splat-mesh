@@ -38,11 +38,12 @@ Create Mesh → `splatmesh.adaptive`, or Cloud `gaussian-to-mesh`.
 
 ## Release order
 
-1. Build and publish the platform wheels from this repository:
+1. Build and attach the platform wheels to the `v0.2.0` GitHub release:
    - `macosx_11_0_arm64`
-   - `manylinux_2_28_x86_64`
+   - `manylinux_2_34_x86_64`
    - `win_amd64`
-2. Publish `remi-splat-mesh==0.2.0`.
+2. Update consumers to the release-wheel URLs (or publish the same wheels to
+   PyPI later; no PyPI publisher is configured yet).
 3. Deploy the Cloud `gaussian-to-mesh` image and rebuild its Daytona snapshot.
 4. Release the add-on that pins 0.2.0.
 

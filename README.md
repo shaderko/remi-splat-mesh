@@ -9,8 +9,17 @@ mesh, no rendered images, no learned model — the splats are the only input.
 
 ## Install
 
+Download the wheel for your platform from the
+[v0.2.0 release](https://github.com/shaderko/remi-splat-mesh/releases/tag/v0.2.0):
+
+```text
+macOS arm64     remi_splat_mesh-0.2.0-py3-none-macosx_11_0_arm64.whl
+Linux x86_64    remi_splat_mesh-0.2.0-py3-none-manylinux_2_34_x86_64.whl
+Windows x64     remi_splat_mesh-0.2.0-py3-none-win_amd64.whl
+```
+
 ```bash
-pip install remi-splat-mesh==0.2.0
+pip install /path/to/remi_splat_mesh-0.2.0-<platform>.whl
 ```
 
 Platform wheels include the adaptive native library. For a source checkout:
