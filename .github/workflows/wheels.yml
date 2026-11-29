@@ -33,6 +33,7 @@ jobs:
           python -m pip install auditwheel patchelf
           mkdir -p wheelhouse
           auditwheel repair dist/*.whl -w wheelhouse
+          rm -f dist/*linux_x86_64.whl
           cp wheelhouse/*.whl dist/
       - uses: actions/upload-artifact@v4
         with:
