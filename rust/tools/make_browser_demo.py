@@ -42,10 +42,10 @@ def build(args: argparse.Namespace) -> pathlib.Path:
             [args.wasm_bindgen, "--target", "no-modules", "--out-dir", tmp, str(wasm)],
             check=True,
         )
-        glue = pathlib.Path(tmp, "splatmesh_wasm.js").read_text()
+        glue = pathlib.Path(tmp, "splatmesh_wasm.js").read_text(encoding="utf-8")
         bg_wasm = pathlib.Path(tmp, "splatmesh_wasm_bg.wasm").read_bytes()
 
-    three_js = three.read_text().replace("</script", "<\\/script")
+    three_js = three.read_text(encoding="utf-8").replace("</script", "<\\/script")
     glue = glue.replace("</script", "<\\/script")
     encoded = base64.b64encode(bg_wasm).decode("ascii")
 
@@ -54,7 +54,7 @@ def build(args: argparse.Namespace) -> pathlib.Path:
         .replace("__GLUE__", glue)
         .replace("__WASM_BASE64__", encoded)
     )
-    out.write_text(html)
+    out.write_text(html, encoding="utf-8")
     return out
 
 
