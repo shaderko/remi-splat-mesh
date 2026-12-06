@@ -1,0 +1,46 @@
+[package]
+name = "splatmesh"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Convert 3D Gaussian splats to a triangle mesh by extracting the iso-surface of the accumulated opacity field. CPU core."
+license = "MIT"
+repository = "https://github.com/shaderko/remi-splat-mesh"
+
+[workspace]
+members = ["wasm"]
+default-members = ["."]
+resolver = "2"
+
+[lib]
+name = "splatmesh"
+path = "src/lib.rs"
+
+[[bin]]
+name = "splat-mesh"
+path = "src/main.rs"
+required-features = ["fs"]
+
+[features]
+default = ["parallel", "fs"]
+# Multi-core execution with rayon. Disable for wasm / single-threaded builds.
+parallel = ["dep:rayon"]
+# File-system input/output and the CLI. Disable for in-memory wasm builds.
+fs = []
+
+[dependencies]
+rayon = { version = "1.12", optional = true }
+miniz_oxide = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Smallest binary: `cargo build --profile small --target x86_64-unknown-linux-musl`
+[profile.small]
+inherits = "release"
+opt-level = "z"
+lto = true

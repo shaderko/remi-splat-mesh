@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from splatmesh import ExtractConfig, GaussianSplats, Mesh, extract_mesh
-from splatmesh.io import load_splats, save_mesh_ply
+from splatmesh.io import REMIGAUS_MAGIC, load_splats, save_mesh_ply
 from splatmesh.topology import topology
 
 
@@ -64,6 +64,39 @@ def test_unnormalised_quaternions_are_normalised():
     splats = GaussianSplats(np.zeros((1, 3)), np.ones((1, 3)),
                             np.array([[2.0, 0.0, 0.0, 0.0]]), np.ones(1))
     assert np.allclose(np.linalg.norm(splats.rotations, axis=1), 1.0)
+
+
+def test_remigaus_splat_loads(tmp_path):
+    import struct
+
+    splats = sphere_splats(20, seed=5)
+    values = np.column_stack([
+        splats.positions,
+        splats.scales,
+        splats.rotations,
+        splats.opacities,
+        np.zeros((len(splats), 3)),
+    ]).astype("<f4")
+    path = tmp_path / "splats.splat"
+    path.write_bytes(REMIGAUS_MAGIC + struct.pack("<II", 1, len(splats))
+                     + values.tobytes())
+
+    loaded = load_splats(path)
+    assert len(loaded) == len(splats)
+    assert np.allclose(loaded.positions, splats.positions, atol=1e-6)
+    assert np.allclose(loaded.scales, splats.scales, atol=1e-8)
+    assert np.allclose(loaded.opacities, splats.opacities, atol=1e-6)
+    assert np.allclose(loaded.rotations, splats.rotations, atol=1e-6)
+
+    result = extract_mesh(loaded, ExtractConfig(resolution=64, level=0.3,
+                                                size_normalize=False,
+                                                min_component_faces=0,
+                                                taubin_iterations=0))
+    assert result.report.triangles > 0
+
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(ValueError):
+        load_splats(path)
 
 
 def test_npz_roundtrip(tmp_path):

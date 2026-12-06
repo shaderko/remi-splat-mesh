@@ -80,6 +80,19 @@ splat-mesh splats.npz -o mesh.ply --resolution 512 --level 0.05 --json
 splat-mesh-adaptive splats.npz --output mesh.ply --resolution 512
 ```
 
+## Rust CPU core (static binary / wasm)
+
+A dependency-light Rust implementation of the dense engine lives in `rust/`. It
+builds to a single static Linux binary (no Python or libc required) and a wasm
+module:
+
+```bash
+cd rust && ./build.sh
+ls dist   # static binaries, wasm, and an offline browser demo with a 3D preview
+```
+
+See `rust/README.md` for sizes, the wasm JS API and benchmarks.
+
 ## Building the native library
 
 Wheels built by the release workflow include the native library. For a source
@@ -95,7 +108,12 @@ inside Blender; install a platform wheel instead.
 
 ## Input format
 
-`.npz` with activated parameters:
+`load_splats` accepts two layouts, detected from the file contents:
+
+- **Remi native `.splat`** (`REMIGAUS` v1): a 16-byte header followed by 14
+  `float32` per splat — position (3), activated scales (3), WXYZ rotation (4),
+  linear opacity (1), SH DC (3). This is what Remi exports directly.
+- **`.npz`** with activated arrays:
 
 | array | shape | meaning |
 |---|---|---|

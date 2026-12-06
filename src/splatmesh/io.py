@@ -1,6 +1,7 @@
 """Input and output for splats and meshes."""
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -9,16 +10,57 @@ from .types import GaussianSplats, Mesh
 
 REQUIRED_SPLAT_FIELDS = ("positions", "scales", "rotations", "opacities")
 
+REMIGAUS_MAGIC = b"REMIGAUS"
+REMIGAUS_SCHEMA = 1
+REMIGAUS_MAX_SPLATS = 262_144
+
+
+def _load_remigaus(data: bytes) -> GaussianSplats:
+    """Decode a native Remi REMIGAUS `.splat` payload."""
+    if len(data) < 16 or data[:8] != REMIGAUS_MAGIC:
+        raise ValueError("Incomplete REMIGAUS header")
+    version, count = struct.unpack_from("<II", data, 8)
+    if version != REMIGAUS_SCHEMA or not 1 <= count <= REMIGAUS_MAX_SPLATS:
+        raise ValueError("Unsupported REMIGAUS schema or count")
+    if len(data) != 16 + count * 56:
+        raise ValueError("REMIGAUS byte length does not match its count")
+    values = np.frombuffer(data, dtype="<f4", offset=16,
+                           count=count * 14).reshape(count, 14)
+    if not np.isfinite(values).all():
+        raise ValueError("Gaussian parameters must be finite")
+    positions = values[:, 0:3]
+    scales = values[:, 3:6]
+    rotations = values[:, 6:10]
+    opacities = values[:, 10]
+    colors = values[:, 11:14]
+    if np.any(scales <= 0):
+        raise ValueError("Gaussian scales must be positive")
+    if np.any((opacities < 0) | (opacities > 1)):
+        raise ValueError("Gaussian opacity must be in [0, 1]")
+    if not np.allclose(np.linalg.norm(rotations, axis=1), 1, atol=1e-3):
+        raise ValueError("Gaussian rotations must be unit WXYZ quaternions")
+    return GaussianSplats(positions, scales, rotations, opacities, colors)
+
 
 def load_splats(path: str | Path) -> GaussianSplats:
-    """Load activated splat parameters from a .npz archive.
+    """Load activated splat parameters from a numeric `.npz` or Remi `.splat`.
 
-    Required arrays: positions (N,3), scales (N,3) activated, rotations (N,4)
+    The input type is detected from the file contents, not the extension.
+
+    `.npz` arrays: positions (N,3), scales (N,3) activated, rotations (N,4)
     WXYZ unit quaternions, opacities (N,). Optional: sh_dc (N,3).
+
+    `.splat` (REMIGAUS): 16-byte header (`REMIGAUS`, u32 schema 1, u32 count)
+    followed by count x 14 float32: position, activated scales, WXYZ rotation,
+    linear opacity and SH DC. This is Remi's native export.
     """
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(path)
+    with path.open("rb") as stream:
+        header = stream.read(16)
+    if header[:8] == REMIGAUS_MAGIC:
+        return _load_remigaus(path.read_bytes())
     with np.load(path, allow_pickle=False) as data:
         missing = [name for name in REQUIRED_SPLAT_FIELDS if name not in data.files]
         if missing:

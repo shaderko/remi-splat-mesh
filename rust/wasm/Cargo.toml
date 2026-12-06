@@ -1,0 +1,14 @@
+[package]
+name = "splatmesh-wasm"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "wasm-bindgen wrapper around the splatmesh CPU core"
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+splatmesh = { path = "..", default-features = false }
+wasm-bindgen = "0.2"

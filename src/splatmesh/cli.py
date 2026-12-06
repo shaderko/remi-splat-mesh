@@ -13,8 +13,8 @@ from .types import ExtractConfig
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="splat-mesh",
-        description="Convert Gaussian splats (.npz) to a triangle mesh (.ply).")
-    parser.add_argument("input", type=Path, help="splats .npz")
+        description="Convert Gaussian splats (.npz or Remi .splat) to a triangle mesh (.ply).")
+    parser.add_argument("input", type=Path, help="splats .npz or Remi .splat (REMIGAUS)")
     parser.add_argument("-o", "--output", type=Path, required=True, help="output .ply")
     parser.add_argument("--resolution", type=int, default=512)
     parser.add_argument("--level", type=float, default=0.05)
