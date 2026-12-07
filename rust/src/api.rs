@@ -9,15 +9,16 @@ use crate::field::build_opacity_field;
 use crate::io::{load_splats, save_mesh_ply};
 use crate::io::{load_splats_bytes, save_mesh_ply_bytes};
 use crate::marching_cubes::marching_cubes;
-use crate::meshing::clean_mesh;
-use crate::topology::topology;
+use crate::meshing::{drop_small_components, taubin_smooth_pinned};
+use crate::simplify::reduce;
+use crate::topology::topology_and_pins;
 use crate::types::{ExtractConfig, ExtractReport, ExtractResult, Splats};
 
 /// Extract a triangle mesh from Gaussian splats.
 ///
 /// Accumulates each splat's Gaussian density into a voxel field, takes the
 /// iso-surface at `config.level`, drops components below the face threshold,
-/// then Taubin-smooths. Pure function: no global state, no files touched.
+/// optionally reduces to a vertex budget, then Taubin-smooths.
 pub fn extract_mesh(
     splats: &Splats,
     config: &ExtractConfig,
@@ -39,11 +40,17 @@ pub fn extract_mesh(
         voxel,
     );
     let raw_triangles = raw.faces.len();
+    let raw_vertices = raw.vertices.len();
     drop(field_result);
 
-    let (cleaned, components_before) =
-        clean_mesh(raw, config.min_component_faces, config.taubin_iterations);
-    let stats = topology(&cleaned);
+    let (mut mesh, components_before) = drop_small_components(raw, config.min_component_faces);
+    let vertices_before_reduction = mesh.vertices.len();
+    let pitch = voxel.into_iter().fold(0.0_f64, f64::max);
+    reduce(&mut mesh, config.target_vertices, low, pitch);
+    let compact = config.target_vertices > 0;
+    let (stats, pins) = topology_and_pins(&mesh, compact && config.taubin_iterations > 0);
+    let (lambda, mu) = if compact { (0.35, -0.37) } else { (0.5, -0.53) };
+    let mesh = taubin_smooth_pinned(mesh, config.taubin_iterations, lambda, mu, &pins);
 
     let bounds_max = [
         low[0] + voxel[0] * config.resolution as f64,
@@ -57,21 +64,23 @@ pub fn extract_mesh(
         level: config.level,
         grid_shape: [config.resolution; 3],
         voxel_size: voxel,
+        raw_vertices,
+        vertices_before_reduction,
+        vertices: mesh.vertices.len(),
+        target_vertices: config.target_vertices,
+        vertex_budget_met: !compact || mesh.vertices.len() <= config.target_vertices,
         raw_triangles,
         triangles: stats.triangles,
         components_before,
         components: stats.components,
         boundary_edges: stats.boundary_edges,
         nonmanifold_edges: stats.nonmanifold_edges,
-        removed_faces: raw_triangles - cleaned.faces.len(),
+        removed_faces: raw_triangles - mesh.faces.len(),
         bounds_min: low,
         bounds_max,
     };
 
-    Ok(ExtractResult {
-        mesh: cleaned,
-        report,
-    })
+    Ok(ExtractResult { mesh, report })
 }
 
 /// Convenience: `.npz` bytes in, mesh result out. No file system required.

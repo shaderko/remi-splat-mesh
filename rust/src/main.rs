@@ -50,12 +50,20 @@ fn run() -> Result<(), String> {
     } else {
         let report = &result.report;
         println!(
-            "{} triangles, {} components, {} boundary, {} non-manifold -> {}",
+            "{} vertices ({} before reduction), {} triangles, {} components, {} boundary, {} non-manifold -> {}",
+            report.vertices,
+            report.vertices_before_reduction,
             report.triangles,
             report.components,
             report.boundary_edges,
             report.nonmanifold_edges,
             args.output.display()
+        );
+    }
+    if !result.report.vertex_budget_met {
+        eprintln!(
+            "splat-mesh: vertex target {} not reached ({} kept); no more safe reductions within the pass limits",
+            result.report.target_vertices, result.report.vertices,
         );
     }
     if args.timing {
@@ -67,7 +75,7 @@ fn run() -> Result<(), String> {
 fn parse_args() -> Result<Args, String> {
     let mut input: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
-    let mut config = ExtractConfig::default();
+    let mut config = ExtractConfig::compact();
     let mut json = false;
     let mut show_progress = false;
     let mut timing = false;
@@ -94,6 +102,9 @@ fn parse_args() -> Result<Args, String> {
                 config.min_component_faces = parse_value(&mut args, "--min-component-faces")?
             }
             "--taubin" => config.taubin_iterations = parse_value(&mut args, "--taubin")?,
+            "--target-vertices" => {
+                config.target_vertices = parse_value(&mut args, "--target-vertices")?
+            }
             "--padding" => config.padding = parse_value(&mut args, "--padding")?,
             "--density-cutoff" => {
                 config.density_cutoff = parse_value(&mut args, "--density-cutoff")?
@@ -155,12 +166,13 @@ The input type is detected from the file contents:
 
 OPTIONS:
     -o, --output <PATH>            Output .ply (required)
-        --resolution <N>           Voxel grid resolution per axis [512]
+        --resolution <N>           Voxel grid resolution per axis [256]
         --level <F>                Iso-level in (0, 1) [0.05]
         --size-normalize           Normalise splat sizes (default on)
         --no-size-normalize        Disable size normalisation
         --min-component-faces <N>  Drop components below N faces [500]
-        --taubin <N>               Taubin smoothing iterations [6]
+        --target-vertices <N>      Best-effort output vertex budget; 0 disables [150000]
+        --taubin <N>               Taubin smoothing iterations after reduction [2]
         --padding <F>              Bounds padding fraction [0.05]
         --density-cutoff <F>       Per-voxel contribution cutoff [0.0001]
         --support-sigma <F>        Support radius in sigma [3.0]

@@ -39,8 +39,8 @@ active (Homebrew's `rustc` can shadow it); `build.sh` prepends `~/.cargo/bin`.
 ## Use
 
 ```bash
-splat-mesh splats.npz -o mesh.ply --resolution 512 --level 0.05 --json
-splat-mesh splats.splat -o mesh.ply --resolution 512 --level 0.05 --json
+splat-mesh splats.npz -o mesh.ply --json
+splat-mesh splats.splat -o mesh.ply --resolution 256 --level 0.05 --target-vertices 150000 --taubin 2 --json
 ```
 
 The input type is detected from the file contents, so the extension does not
@@ -52,12 +52,13 @@ USAGE:
 
 OPTIONS:
     -o, --output <PATH>            Output .ply (required)
-        --resolution <N>           Voxel grid resolution per axis [512]
+        --resolution <N>           Voxel grid resolution per axis [256]
         --level <F>                Iso-level in (0, 1) [0.05]
         --size-normalize           Normalise splat sizes (default on)
         --no-size-normalize        Disable size normalisation
         --min-component-faces <N>  Drop components below N faces [500]
-        --taubin <N>               Taubin smoothing iterations [6]
+        --target-vertices <N>      Best-effort output vertex budget; 0 disables [150000]
+        --taubin <N>               Taubin smoothing iterations after reduction [2]
         --padding <F>              Bounds padding fraction [0.05]
         --density-cutoff <F>       Per-voxel contribution cutoff [0.0001]
         --support-sigma <F>        Support radius in sigma [3.0]
@@ -67,15 +68,30 @@ OPTIONS:
         --timing                   Print elapsed time to stderr
 ```
 
+After marching cubes and small-component cleanup, the compact preset uses a
+sparse voxel grid to find short, connected edges to collapse. It does not merge
+unconnected vertices that happen to be nearby. Collapses must pass local
+topology and face-normal checks; open-boundary vertices are left in place.
+Two light Taubin iterations run after reduction, with open and non-manifold
+edges pinned. A mesh already below the budget is not decimated. If the limit
+cannot be reached within the reduction bounds, the extractor keeps the larger
+mesh, emits a CLI warning, and reports `vertex_budget_met: false` in JSON.
+The report includes raw, post-prune, and final vertex counts.
+
+For the former CLI recipe, use
+`--resolution 512 --level 0.05 --target-vertices 0 --taubin 6`.
+
 As a library:
 
 ```rust
 use splatmesh::{extract_mesh, ExtractConfig, Splats};
 
-let result = extract_mesh(&splats, &ExtractConfig::default(), None)?;
+let result = extract_mesh(&splats, &ExtractConfig::compact(), None)?;
 let mesh = result.mesh;      // vertices: Vec<[f64; 3]>, faces: Vec<[u32; 3]>
 let report = result.report;  // triangles, components, boundary/non-manifold edges, ...
 ```
+
+`ExtractConfig::default()` keeps the original unbudgeted library recipe.
 
 In-memory (no filesystem, works everywhere):
 
@@ -106,13 +122,15 @@ wasm-bindgen --target web --out-dir dist/wasm \
 ```
 
 ```js
-import init, { reconstruct_ply, reconstruct_report_json } from './dist/wasm/splatmesh_wasm.js';
+import init, { reconstruct_ply_with_vertex_budget } from './dist/wasm/splatmesh_wasm.js';
 
 await init();
 const npz = new Uint8Array(await file.arrayBuffer());
-const ply = reconstruct_ply(npz, 512, 0.05, true, 500, 6); // Uint8Array
-const report = JSON.parse(reconstruct_report_json(npz, 512, 0.05, true, 500, 6));
+const ply = reconstruct_ply_with_vertex_budget(npz, 256, 0.05, true, 500, 2, 150000); // Uint8Array
 ```
+
+The original `reconstruct_ply` and `reconstruct_report_json` bindings still
+run without a vertex budget.
 
 The wasm build is single-threaded by design (no `SharedArrayBuffer` / thread
 setup). For larger jobs, run the static Linux binary instead. Threaded wasm is

@@ -107,12 +107,47 @@ fn report_matches_mesh() {
     };
     let result = extract_mesh(&splats, &config, None).unwrap();
     assert_eq!(result.report.triangles, result.mesh.faces.len());
+    assert_eq!(result.report.vertices, result.mesh.vertices.len());
+    assert_eq!(
+        result.report.vertices_before_reduction,
+        result.report.vertices
+    );
     assert_eq!(result.report.components, topology(&result.mesh).components);
     assert_eq!(
         result.report.removed_faces,
         result.report.raw_triangles - result.report.triangles
     );
     assert!(result.report.to_json().contains("\"resolution\": 64"));
+}
+
+#[test]
+fn vertex_budget_reduces_closed_shell_without_adding_defects() {
+    let splats = sphere_splats(4000, 0.35, 0.012, 0);
+    let original = extract_mesh(&splats, &sphere_config(), None).unwrap();
+    let config = ExtractConfig {
+        target_vertices: 2400,
+        taubin_iterations: 2,
+        ..sphere_config()
+    };
+    let result = extract_mesh(&splats, &config, None).unwrap();
+    let report = &result.report;
+    assert!(report.vertices_before_reduction > report.vertices);
+    assert_eq!(report.vertices, 2400);
+    assert!(report.vertex_budget_met);
+    assert_eq!(
+        (
+            report.components,
+            report.boundary_edges,
+            report.nonmanifold_edges
+        ),
+        (1, 0, 0)
+    );
+    // The splatted shell has small handles; compare its Euler characteristic
+    // with the untouched extraction rather than assuming a sphere topology.
+    assert_eq!(
+        2 * original.report.vertices - 2 * report.vertices,
+        original.report.triangles - report.triangles,
+    );
 }
 
 #[test]

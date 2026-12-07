@@ -56,6 +56,30 @@ pub fn reconstruct_ply(
     Ok(save_mesh_ply_bytes(&result.mesh))
 }
 
+/// Convert splats to PLY with optional mesh reduction before smoothing.
+#[wasm_bindgen]
+pub fn reconstruct_ply_with_vertex_budget(
+    splats: &[u8],
+    resolution: usize,
+    level: f64,
+    size_normalize: bool,
+    min_component_faces: usize,
+    taubin_iterations: usize,
+    target_vertices: usize,
+) -> Result<Vec<u8>, JsError> {
+    let mut config = config(
+        resolution,
+        level,
+        size_normalize,
+        min_component_faces,
+        taubin_iterations,
+    );
+    config.target_vertices = target_vertices;
+    let result =
+        extract_mesh_npz_bytes(splats, &config).map_err(|e| JsError::new(&e.to_string()))?;
+    Ok(save_mesh_ply_bytes(&result.mesh))
+}
+
 /// Convert `.npz` splat bytes and return the report as JSON.
 #[wasm_bindgen]
 pub fn reconstruct_report_json(

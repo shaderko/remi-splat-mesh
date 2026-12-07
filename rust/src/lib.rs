@@ -2,7 +2,8 @@
 //!
 //! Pipeline: accumulate each splat's anisotropic Gaussian into a dense voxel
 //! field, extract the iso-surface with marching cubes, drop small connected
-//! components and Taubin-smooth the result. Everything runs on the CPU and is
+//! components, optionally reduce the mesh, and Taubin-smooth the result.
+//! Everything runs on the CPU and is
 //! parallelised with `rayon`; there is no CUDA or PyTorch dependency.
 
 pub mod api;
@@ -14,6 +15,7 @@ pub mod meshing;
 mod npz;
 mod parallel;
 pub mod remigaus;
+mod simplify;
 mod tables;
 pub mod topology;
 pub mod types;

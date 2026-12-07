@@ -108,6 +108,8 @@ pub struct ExtractConfig {
     pub max_radius: i64,
     pub min_component_faces: usize,
     pub taubin_iterations: usize,
+    /// Best-effort vertex budget. Zero disables mesh reduction.
+    pub target_vertices: usize,
     pub padding: f64,
     pub bounds: Option<([f64; 3], [f64; 3])>,
 }
@@ -124,6 +126,7 @@ impl Default for ExtractConfig {
             max_radius: 16,
             min_component_faces: 500,
             taubin_iterations: 6,
+            target_vertices: 0,
             padding: 0.05,
             bounds: None,
         }
@@ -131,12 +134,25 @@ impl Default for ExtractConfig {
 }
 
 impl ExtractConfig {
+    /// Compact extraction preset used by the CLI and offline demo.
+    pub fn compact() -> Self {
+        Self {
+            resolution: 256,
+            taubin_iterations: 2,
+            target_vertices: 150_000,
+            ..Self::default()
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         if self.resolution < 16 {
             return Err(Error::invalid("resolution must be >= 16"));
         }
         if !(0.0 < self.level && self.level < 1.0) {
             return Err(Error::invalid("level must be in (0, 1)"));
+        }
+        if self.target_vertices != 0 && self.target_vertices < 3 {
+            return Err(Error::invalid("target_vertices must be 0 (off) or >= 3"));
         }
         if self.max_radius < 1 {
             return Err(Error::invalid("max_radius must be >= 1"));
@@ -202,6 +218,11 @@ pub struct ExtractReport {
     pub level: f64,
     pub grid_shape: [usize; 3],
     pub voxel_size: [f64; 3],
+    pub raw_vertices: usize,
+    pub vertices_before_reduction: usize,
+    pub vertices: usize,
+    pub target_vertices: usize,
+    pub vertex_budget_met: bool,
     pub raw_triangles: usize,
     pub triangles: usize,
     pub components_before: usize,
@@ -224,6 +245,11 @@ impl ExtractReport {
                 "  \"level\": {},\n",
                 "  \"grid_shape\": [{}, {}, {}],\n",
                 "  \"voxel_size\": [{:.17e}, {:.17e}, {:.17e}],\n",
+                "  \"raw_vertices\": {},\n",
+                "  \"vertices_before_reduction\": {},\n",
+                "  \"vertices\": {},\n",
+                "  \"target_vertices\": {},\n",
+                "  \"vertex_budget_met\": {},\n",
                 "  \"raw_triangles\": {},\n",
                 "  \"triangles\": {},\n",
                 "  \"components_before\": {},\n",
@@ -244,6 +270,11 @@ impl ExtractReport {
             self.voxel_size[0],
             self.voxel_size[1],
             self.voxel_size[2],
+            self.raw_vertices,
+            self.vertices_before_reduction,
+            self.vertices,
+            self.target_vertices,
+            self.vertex_budget_met,
             self.raw_triangles,
             self.triangles,
             self.components_before,

@@ -121,6 +121,16 @@ pub fn drop_small_components(mesh: Mesh, min_faces: usize) -> (Mesh, usize) {
 
 /// Volume-preserving Laplacian smoothing (Taubin lambda/mu).
 pub fn taubin_smooth(mesh: Mesh, iterations: usize, lam: f64, mu: f64) -> Mesh {
+    taubin_smooth_pinned(mesh, iterations, lam, mu, &[])
+}
+
+pub(crate) fn taubin_smooth_pinned(
+    mesh: Mesh,
+    iterations: usize,
+    lam: f64,
+    mu: f64,
+    pins: &[bool],
+) -> Mesh {
     if iterations == 0 || mesh.faces.is_empty() {
         return mesh;
     }
@@ -158,7 +168,11 @@ pub fn taubin_smooth(mesh: Mesh, iterations: usize, lam: f64, mu: f64) -> Mesh {
             parallel::for_each_mut(&mut next, |i, out| {
                 let start = offsets[i];
                 let end = offsets[i + 1];
-                let count = (end - start).max(1) as f64;
+                if start == end || pins.get(i) == Some(&true) {
+                    *out = current[i];
+                    return;
+                }
+                let count = (end - start) as f64;
                 let (mut sx, mut sy, mut sz) = (0.0, 0.0, 0.0);
                 for &j in &adjacency[start..end] {
                     let p = current[j as usize];

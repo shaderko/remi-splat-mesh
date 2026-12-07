@@ -178,8 +178,10 @@ TEMPLATE = r"""<!doctype html>
         <input id="level" type="number" min="0.001" max="0.999" step="0.001" value="0.05"></label>
       <label>min component faces
         <input id="minfaces" type="number" min="0" step="50" value="500"></label>
+      <label>target vertices (0 = off)
+        <input id="target-vertices" type="number" min="0" max="1000000000" step="1" value="150000"></label>
       <label>taubin iterations
-        <input id="taubin" type="number" min="0" step="1" value="6"></label>
+        <input id="taubin" type="number" min="0" step="1" value="2"></label>
       <label class="check"><input id="normalize" type="checkbox" checked>
         size normalise</label>
     </div>
@@ -494,6 +496,7 @@ const WASM_BASE64 = "__WASM_BASE64__";
     const level = clamp(Number($("level").value) || 0.05, 0.001, 0.999);
     const minFaces = Math.max(0, Math.round(Number($("minfaces").value) || 0));
     const taubin = Math.max(0, Math.round(Number($("taubin").value) || 0));
+    const target = clamp(Math.round(Number($("target-vertices").value) || 0), 0, 1000000000);
     const normalize = $("normalize").checked;
 
     function clamp(value, lo, hi) { return Math.min(hi, Math.max(lo, value)); }
@@ -510,8 +513,8 @@ const WASM_BASE64 = "__WASM_BASE64__";
       await new Promise((resolve) => setTimeout(resolve, 30));
 
       const start = performance.now();
-      const ply = wasm_bindgen.reconstruct_ply(
-        input, resolution, level, normalize, minFaces, taubin);
+      const ply = wasm_bindgen.reconstruct_ply_with_vertex_budget(
+        input, resolution, level, normalize, minFaces, taubin, target);
       const seconds = (performance.now() - start) / 1000;
       const parsed = parsePly(ply);
 
@@ -529,6 +532,9 @@ const WASM_BASE64 = "__WASM_BASE64__";
         "output      " + parsed.vertices.toLocaleString() + " vertices, " +
                         parsed.triangles.toLocaleString() + " triangles (" +
                         fmtBytes(ply.length) + ")",
+        ...(target && parsed.vertices > target
+          ? ["target      " + target.toLocaleString() + " vertices not reached within the reduction limits"]
+          : []),
         "time        " + seconds.toFixed(2) + " s",
       ].join("\n");
       $("result").hidden = false;

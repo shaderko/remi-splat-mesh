@@ -14,9 +14,19 @@ pub struct Topology {
 
 /// Triangle count, connected components, boundary and non-manifold edges.
 pub fn topology(mesh: &Mesh) -> Topology {
+    topology_and_pins(mesh, false).0
+}
+
+/// Optionally mark vertices on open or non-manifold edges for smoothing.
+pub(crate) fn topology_and_pins(mesh: &Mesh, pin_defects: bool) -> (Topology, Vec<bool>) {
     let triangles = mesh.faces.len();
+    let mut pins = if pin_defects {
+        vec![false; mesh.vertices.len()]
+    } else {
+        Vec::new()
+    };
     if triangles == 0 {
-        return Topology::default();
+        return (Topology::default(), pins);
     }
 
     // One u64 key per undirected edge: min * vertex_count + max.
@@ -45,13 +55,20 @@ pub fn topology(mesh: &Mesh) -> Topology {
             n if n > 2 => nonmanifold_edges += 1,
             _ => {}
         }
+        if pin_defects && j - i != 2 {
+            pins[(keys[i] / vertex_count) as usize] = true;
+            pins[(keys[i] % vertex_count) as usize] = true;
+        }
         i = j;
     }
 
-    Topology {
-        triangles,
-        components: component_count(mesh),
-        boundary_edges,
-        nonmanifold_edges,
-    }
+    (
+        Topology {
+            triangles,
+            components: component_count(mesh),
+            boundary_edges,
+            nonmanifold_edges,
+        },
+        pins,
+    )
 }
